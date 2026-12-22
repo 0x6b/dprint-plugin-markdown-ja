@@ -1191,6 +1191,7 @@ fn should_add_space_between_chars(prev: char, curr: char) -> bool {
   #[allow(clippy::redundant_guards)]
   match (prev, curr, is_japanese(prev), is_japanese(curr)) {
     (_   , _   , true , true )                                                                  => false,
+    ('<' | '>' | '[' | ']', _, _, true) | (_, '<' | '>' | '[' | ']', true, _)                   => false,
     (prev, _   , _    , true ) if matches!(prev, '#' | '(' | ')' | '*' | '/' | '_' | '`' | '~') => false,
     (_   , curr, true , _    ) if matches!(curr, '(' | ')' | '*' | '/' | '_' | '`' | '~' | ':') => false,
     (_   , _   , _    , _    ) if is_japanese_symbols_and_punctuation(prev)                     => false,

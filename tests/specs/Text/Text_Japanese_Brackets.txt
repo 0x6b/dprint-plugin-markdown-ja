@@ -1,0 +1,27 @@
+!! should keep Japanese placeholders tight and separate Latin words !!
+入力欄に<業務の名前>を記入し、[接続先]を選択。API仕様
+
+[expect]
+入力欄に<業務の名前>を記入し、[接続先]を選択。API 仕様
+
+!! should preserve Markdown and literal brackets !!
+[接続先](https://example.com) と <https://example.com>
+
+<span title="[接続先]">業務</span>
+
+`<業務の名前> [ 接続先 ]`
+
+```text
+< 業務の名前 > [接続先]
+```
+
+[expect]
+[接続先](https://example.com) と <https://example.com>
+
+<span title="[接続先]">業務</span>
+
+`<業務の名前> [ 接続先 ]`
+
+```text
+< 業務の名前 > [接続先]
+```
