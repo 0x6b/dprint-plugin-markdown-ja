@@ -114,31 +114,28 @@ pub fn parse_cmark_ast(markdown_text: &str) -> Result<SourceFile, ParseError> {
     markdown_text,
     Parser::new_ext(markdown_text, options).into_offset_iter(),
   );
-  let mut last_event_range: Option<Range> = None;
+  let mut last_event_end = None;
 
   while let Some(event) = iterator.next() {
     let current_range = iterator.get_last_range();
 
     // do not parse for link references while inside a table
     if iterator.in_table_count() <= 1 {
-      if let Some(references) = parse_references(
-        last_event_range.as_ref().map(|r| r.end),
-        current_range.start,
-        &mut iterator,
-      )? {
+      if let Some(references) = parse_references(last_event_end, current_range.start, &mut iterator)? {
         children.push(references);
       }
     }
 
-    children.push(parse_event(event, &mut iterator)?);
-    last_event_range = Some(current_range);
+    let node = parse_event(event, &mut iterator)?;
+    // A list's event range can include reference definitions after its last item.
+    last_event_end = Some(match &node {
+      Node::List(list) => list.children.last().map_or(current_range.end, |item| item.range().end),
+      _ => current_range.end,
+    });
+    children.push(node);
   }
 
-  if let Some(references) = parse_references(
-    last_event_range.as_ref().map(|r| r.end).or(Some(0)),
-    markdown_text.len(),
-    &mut iterator,
-  )? {
+  if let Some(references) = parse_references(last_event_end.or(Some(0)), markdown_text.len(), &mut iterator)? {
     children.push(references);
   }
 
@@ -238,6 +235,14 @@ fn parse_start(start_tag: Tag, iterator: &mut EventIterator) -> Result<Node, Par
     Tag::Item => parse_item(iterator).map(|x| x.into()),
     Tag::HtmlBlock => parse_html_block(iterator).map(|x| x.into()),
     Tag::MetadataBlock(metadata_block_kind) => parse_metadata(metadata_block_kind, iterator).map(|x| x.into()),
+    Tag::DefinitionList
+    | Tag::DefinitionListTitle
+    | Tag::DefinitionListDefinition
+    | Tag::Superscript
+    | Tag::Subscript => Err(ParseError::new(
+      iterator.get_last_range(),
+      format!("Unsupported tag: {:?}", start_tag),
+    )),
   }
 }
 
@@ -298,7 +303,7 @@ fn parse_block_quote(iterator: &mut EventIterator) -> Result<BlockQuote, ParseEr
 
   while let Some(event) = iterator.next() {
     match event {
-      Event::End(TagEnd::BlockQuote) => break,
+      Event::End(TagEnd::BlockQuote(_)) => break,
       _ => children.push(parse_event(event, iterator)?),
     }
   }
@@ -527,6 +532,10 @@ fn parse_link(
     }
     LinkType::Shortcut | LinkType::ShortcutUnknown => Ok(ShortcutLink { range, children }.into()),
     LinkType::Email | LinkType::Autolink => Ok(AutoLink { range, children }.into()),
+    LinkType::WikiLink { .. } => Err(ParseError::new(
+      range,
+      format!("Unsupported link type: {:?}", link_type),
+    )),
   }
 }
 

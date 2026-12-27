@@ -810,7 +810,9 @@ fn gen_item<'a>(item: &Item, context: &mut Context<'a>) -> PrintItems<'a> {
 
   if let Some(marker) = &item.marker {
     items.extend(gen_task_list_marker(marker, context));
-    if !item.children.is_empty() {
+    if matches!(item.children.first(), Some(Node::BlockQuote(_))) {
+      items.push_signal(Signal::NewLine);
+    } else if !item.children.is_empty() {
       items.push_space();
     }
   }

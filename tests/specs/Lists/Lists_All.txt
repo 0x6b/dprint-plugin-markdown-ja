@@ -226,3 +226,16 @@ Here is a paragraph
 [expect]
 - foo\
   bar
+
+!! should preserve a reference definition between a list and an indented line !!
+- a
+
+[ref]: /url
+    - b
+
+[expect]
+- a
+
+[ref]: /url
+
+- b

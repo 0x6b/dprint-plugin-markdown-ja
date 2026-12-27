@@ -85,3 +85,13 @@
 - [ ] Some text goes here. Testing testing testing testing testing testing testing.
       Here is some text on the next line
   1. Tesitng this out
+
+!! should distinguish literal text from a block quote after a task marker !!
+- [x] > 本文
+- [ ]
+  > 引用
+
+[expect]
+- [x] > 本文
+- [ ]
+  > 引用

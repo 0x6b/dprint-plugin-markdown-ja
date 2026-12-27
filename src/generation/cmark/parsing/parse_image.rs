@@ -15,7 +15,11 @@ pub fn parse_image(offset: usize, text: &str, link_type: LinkType) -> Result<Nod
     LinkType::Reference | LinkType::ReferenceUnknown | LinkType::Collapsed | LinkType::CollapsedUnknown => {
       parse_reference(start_pos, &mut char_scanner)
     }
-    LinkType::Shortcut | LinkType::ShortcutUnknown | LinkType::Email | LinkType::Autolink => Err(ParseError::new(
+    LinkType::Shortcut
+    | LinkType::ShortcutUnknown
+    | LinkType::Email
+    | LinkType::Autolink
+    | LinkType::WikiLink { .. } => Err(ParseError::new(
       Range {
         start: offset,
         end: offset,
