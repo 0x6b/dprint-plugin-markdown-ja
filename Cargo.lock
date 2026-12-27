@@ -420,22 +420,6 @@ dependencies = [
 
 [[package]]
 name = "dprint-core"
-version = "0.67.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2c1d827947704a9495f705d6aeed270fa21a67f825f22902c28f38dc3af7a9ae"
-dependencies = [
- "anyhow",
- "bumpalo",
- "hashbrown 0.15.5",
- "indexmap",
- "rustc-hash",
- "serde",
- "serde_json",
- "unicode-width 0.2.2",
-]
-
-[[package]]
-name = "dprint-core"
 version = "0.68.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ace8a07022e292c498f9568c6859f73e40721fa18c4c0760cdc56220f4b99040"
@@ -445,6 +429,22 @@ dependencies = [
  "indexmap",
  "rustc-hash",
  "serde",
+ "unicode-width 0.2.2",
+]
+
+[[package]]
+name = "dprint-core"
+version = "0.80.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "de7355b4feb267184971d67cfef37bc2105558f96ff1caa211eccdec74ebb476"
+dependencies = [
+ "bumpalo",
+ "hashbrown 0.15.5",
+ "indexmap",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
  "unicode-width 0.2.2",
 ]
 
@@ -536,7 +536,7 @@ name = "dprint-plugin-markdown-ja"
 version = "0.6.1"
 dependencies = [
  "anyhow",
- "dprint-core 0.67.4",
+ "dprint-core 0.80.9",
  "dprint-core-macros",
  "dprint-development",
  "pulldown-cmark",

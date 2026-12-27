@@ -38,14 +38,10 @@ fn format_text_inner(
     ParseFileResult::SourceFile(file) => file,
   };
 
-  Ok(Some(dprint_core::formatting::format(
-    || {
-      let mut context = Context::new(markdown_text, config, format_code_block_text);
-      #[allow(clippy::let_and_return)]
-      let print_items = generate(&source_file.into(), &mut context);
-      // eprintln!("{}", print_items.get_as_text());
-      print_items
-    },
+  let arena = Arena::new();
+  let mut context = Context::new(&arena, markdown_text, config, format_code_block_text);
+  Ok(Some(print(
+    generate(&source_file.into(), &mut context),
     config_to_print_options(file_text, config),
   )))
 }
@@ -60,13 +56,10 @@ pub fn trace_file(
     ParseFileResult::IgnoreFile => panic!("Cannot trace file because it has an ignore file comment."),
     ParseFileResult::SourceFile(file) => file,
   };
-  dprint_core::formatting::trace_printing(
-    || {
-      let mut context = Context::new(markdown_text, config, format_code_block_text);
-      let print_items = generate(&source_file.into(), &mut context);
-      // eprintln!("{}", print_items.get_as_text());
-      print_items
-    },
+  let arena = Arena::new();
+  let mut context = Context::new(&arena, markdown_text, config, format_code_block_text);
+  trace_printing(
+    generate(&source_file.into(), &mut context),
     config_to_print_options(file_text, config),
   )
 }
@@ -105,6 +98,7 @@ fn config_to_print_options(file_text: &str, config: &Configuration) -> PrintOpti
     max_width: config.line_width,
     use_tabs: false, // ignore tabs, always use spaces
     new_line_text: resolve_new_line_kind(file_text, config.new_line_kind),
+    output_capacity: file_text.len(),
   }
 }
 

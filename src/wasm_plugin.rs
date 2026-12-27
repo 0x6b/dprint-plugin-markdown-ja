@@ -6,6 +6,7 @@ use dprint_core::generate_plugin_code;
 use dprint_core::plugins::CheckConfigUpdatesMessage;
 use dprint_core::plugins::ConfigChange;
 use dprint_core::plugins::FileMatchingInfo;
+use dprint_core::plugins::FormatError;
 use dprint_core::plugins::FormatRange;
 use dprint_core::plugins::FormatResult;
 use dprint_core::plugins::PluginInfo;
@@ -42,11 +43,12 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
           "markdown".to_string(),
         ],
         file_names: vec![],
+        additive: false,
       },
     }
   }
 
-  fn check_config_updates(&self, _message: CheckConfigUpdatesMessage) -> Result<Vec<ConfigChange>, anyhow::Error> {
+  fn check_config_updates(&self, _message: CheckConfigUpdatesMessage) -> Result<Vec<ConfigChange>, FormatError> {
     Ok(Vec::new())
   }
 
@@ -56,6 +58,8 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
       name: env!("CARGO_PKG_NAME").to_string(),
       version: version.clone(),
       config_key: "markdownJa".to_string(),
+      supports_range_formatting: false,
+      skip_stable_format: false,
       help_url: "https://dprint.dev/plugins/markdown".to_string(),
       config_schema_url: format!(
         "https://plugins.dprint.dev/dprint/dprint-plugin-markdown/{}/schema.json",
@@ -75,9 +79,8 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
     mut format_with_host: impl FnMut(SyncHostFormatRequest) -> FormatResult,
   ) -> FormatResult {
     let file_text = String::from_utf8(request.file_bytes)?;
-    let config = request.config.clone();
     return super::format_text(&file_text, request.config, |tag, file_text, line_width| {
-      if let Some(ext) = tag_to_extension(tag, &config) {
+      if let Some(ext) = tag_to_extension(tag, request.config) {
         let file_path = PathBuf::from(format!("file.{}", ext));
         let mut additional_config = ConfigKeyMap::new();
         additional_config.insert("lineWidth".into(), (line_width as i32).into());
@@ -87,17 +90,13 @@ impl SyncPluginHandler<Configuration> for MarkdownPluginHandler {
           range: FormatRange::None,
           override_config: &additional_config,
         };
-        let result = format_with_host(request);
-        match result {
-          Ok(Some(bytes)) => Ok(Some(String::from_utf8(bytes)?)),
-          Ok(None) => Ok(None),
-          Err(err) => Err(err),
-        }
+        Ok(format_with_host(request)?.map(String::from_utf8).transpose()?)
       } else {
         Ok(None)
       }
     })
-    .map(|maybe_text| maybe_text.map(|t| t.into_bytes()));
+    .map(|maybe_text| maybe_text.map(String::into_bytes))
+    .map_err(FormatError::new);
 
     fn tag_to_extension<'a>(tag: &str, config: &'a Configuration) -> Option<&'a str> {
       let tag_lower = tag.trim().to_lowercase();

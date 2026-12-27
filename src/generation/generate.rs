@@ -5,7 +5,6 @@ use dprint_core::formatting::*;
 use dprint_core_macros::sc;
 use pulldown_cmark::MetadataBlockKind;
 use std::borrow::Cow;
-use std::rc::Rc;
 use unicode_width::UnicodeWidthStr;
 
 use super::common::*;
@@ -13,7 +12,7 @@ use super::gen_types::*;
 use super::utils;
 use crate::configuration::*;
 
-pub fn generate(node: &Node, context: &mut Context) -> PrintItems {
+pub fn generate<'a>(node: &Node, context: &mut Context<'a>) -> PrintItems<'a> {
   // eprintln!("Kind: {:?}", node.kind());
   // eprintln!("Text: {:?}", node.text(context));
 
@@ -42,33 +41,35 @@ pub fn generate(node: &Node, context: &mut Context) -> PrintItems {
     Node::Item(node) => gen_item(node, context),
     Node::TaskListMarker(_) => unreachable!("this should be handled by gen_paragraph"),
     Node::HorizontalRule(node) => gen_horizontal_rule(node, context),
-    Node::SoftBreak(_) => PrintItems::new(),
+    Node::SoftBreak(_) => PrintItems::new(context.arena),
     Node::HardBreak(_) => gen_hard_break(context),
     Node::Table(node) => gen_table(node, context),
     Node::TableHead(_) => unreachable!(),
     Node::TableRow(_) => unreachable!(),
     Node::TableCell(node) => gen_table_cell(node, context),
     Node::MetadataBlock(node) => gen_metadata_block(node, context),
-    Node::NotImplemented(_) => ir_helpers::gen_from_raw_string(node.text(context)),
+    Node::NotImplemented(_) => ir_helpers::gen_from_raw_string(context.arena, node.text(context)),
   }
 }
 
-fn gen_source_file(source_file: &SourceFile, context: &mut Context) -> PrintItems {
-  let mut items = PrintItems::new();
+fn gen_source_file<'a>(source_file: &SourceFile, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
 
   items.extend(gen_nodes(&source_file.children, context));
 
   items.push_condition(if_true(
     "endOfFileNewLine",
-    Rc::new(|context| Some(context.writer_info.column_number > 0 || context.writer_info.line_number > 0)),
-    Signal::NewLine.into(),
+    context
+      .arena
+      .alloc_resolver(|context| Some(context.writer_info.column_number > 0 || context.writer_info.line_number > 0)),
+    Signal::NewLine.into_print_items(context.arena),
   ));
 
   items
 }
 
-fn gen_nodes(nodes: &[Node], context: &mut Context) -> PrintItems {
-  let mut items = PrintItems::new();
+fn gen_nodes<'a>(nodes: &[Node], context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
   if nodes.is_empty() {
     return items;
   }
@@ -221,6 +222,7 @@ fn gen_nodes(nodes: &[Node], context: &mut Context) -> PrintItems {
           let range = node.range();
           let text_start = utils::get_leading_non_space_tab_byte_pos(context.file_text, range.start);
           items.extend(ir_helpers::gen_from_raw_string(
+            context.arena,
             context.file_text[text_start..range.end].trim_end(),
           ));
 
@@ -253,10 +255,10 @@ fn gen_nodes(nodes: &[Node], context: &mut Context) -> PrintItems {
           .unwrap_or_else(|| last_node.unwrap().range().end);
         let ignore_text = &context.file_text[start..end];
         if let Some(end_comment) = end_comment {
-          items.extend(ir_helpers::gen_from_raw_string(ignore_text));
+          items.extend(ir_helpers::gen_from_raw_string(context.arena, ignore_text));
           items.extend(gen_html(end_comment, context));
         } else {
-          items.extend(ir_helpers::gen_from_raw_string(ignore_text.trim_end()));
+          items.extend(ir_helpers::gen_from_raw_string(context.arena, ignore_text.trim_end()));
         }
       }
     }
@@ -264,8 +266,8 @@ fn gen_nodes(nodes: &[Node], context: &mut Context) -> PrintItems {
 
   return items;
 
-  fn get_conditional_blank_line(range: &Range, context: &mut Context) -> PrintItems {
-    let mut items = PrintItems::new();
+  fn get_conditional_blank_line<'a>(range: &Range, context: &mut Context<'a>) -> PrintItems<'a> {
+    let mut items = PrintItems::new(context.arena);
     if !context.is_in_list() || utils::has_leading_blankline(range.start, context.file_text) {
       items.push_signal(Signal::NewLine);
     }
@@ -274,8 +276,8 @@ fn gen_nodes(nodes: &[Node], context: &mut Context) -> PrintItems {
   }
 }
 
-fn gen_heading(heading: &Heading, context: &mut Context) -> PrintItems {
-  let mut items = PrintItems::new();
+fn gen_heading<'a>(heading: &Heading, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
 
   if heading.level < 3 && context.configuration.heading_kind == HeadingKind::Setext {
     // setext headings only apply to level 1 and level 2.
@@ -298,8 +300,8 @@ fn gen_heading(heading: &Heading, context: &mut Context) -> PrintItems {
   items
 }
 
-fn gen_paragraph(paragraph: &Paragraph, context: &mut Context) -> PrintItems {
-  let mut items = PrintItems::new();
+fn gen_paragraph<'a>(paragraph: &Paragraph, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
 
   if let Some(marker) = &paragraph.marker {
     items.extend(gen_task_list_marker(marker, context));
@@ -316,9 +318,9 @@ fn gen_paragraph(paragraph: &Paragraph, context: &mut Context) -> PrintItems {
   items
 }
 
-fn gen_block_quote(block_quote: &BlockQuote, context: &mut Context) -> PrintItems {
+fn gen_block_quote<'a>(block_quote: &BlockQuote, context: &mut Context<'a>) -> PrintItems<'a> {
   context.mark_in_block_quotes(|context, block_quote_count| {
-    let mut items = PrintItems::new();
+    let mut items = PrintItems::new(context.arena);
 
     // add a > for any string that is on the start of a line
     // Note: This is extremely hacky
@@ -330,7 +332,7 @@ fn gen_block_quote(block_quote: &BlockQuote, context: &mut Context) -> PrintItem
             "angleBracketIfStartOfLine",
             condition_resolvers::is_start_of_line(),
             {
-              let mut items = PrintItems::new();
+              let mut items = PrintItems::new(context.arena);
               items.push_optional_path(context.get_memoized_rc_path(MemoizedRcPathKind::FinishIndent(indent_level)));
               items.push_string(">".repeat(block_quote_count));
               items.push_space();
@@ -347,7 +349,7 @@ fn gen_block_quote(block_quote: &BlockQuote, context: &mut Context) -> PrintItem
             "angleBracketIfStartOfLine",
             condition_resolvers::is_start_of_line(),
             {
-              let mut items = PrintItems::new();
+              let mut items = PrintItems::new(context.arena);
               items.push_optional_path(context.get_memoized_rc_path(MemoizedRcPathKind::FinishIndent(indent_level)));
               items.push_string(">".repeat(block_quote_count));
               items.push_optional_path(context.get_memoized_rc_path(MemoizedRcPathKind::StartIndent(indent_level)));
@@ -372,8 +374,8 @@ fn gen_block_quote(block_quote: &BlockQuote, context: &mut Context) -> PrintItem
   })
 }
 
-fn gen_code_block(code_block: &CodeBlock, context: &mut Context) -> PrintItems {
-  let mut items = PrintItems::new();
+fn gen_code_block<'a>(code_block: &CodeBlock, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
   let code_text = get_code_text(code_block, context);
   let code_text = utils::unindent(code_text.trim_end());
   let backtick_text = "`".repeat(get_backtick_count(&code_text));
@@ -390,7 +392,10 @@ fn gen_code_block(code_block: &CodeBlock, context: &mut Context) -> PrintItems {
 
   // body
   if !code_text.is_empty() {
-    items.extend(ir_helpers::gen_from_string(&code_text));
+    items.extend(ir_helpers::gen_from_string(
+      context.arena,
+      context.arena.bump().alloc_str(&code_text),
+    ));
   }
 
   // footer
@@ -449,7 +454,7 @@ fn gen_code_block(code_block: &CodeBlock, context: &mut Context) -> PrintItems {
   }
 }
 
-fn gen_code(code: &Code, _: &mut Context) -> PrintItems {
+fn gen_code<'a>(code: &Code, context: &mut Context<'a>) -> PrintItems<'a> {
   let text = code.code.trim();
   let mut backtick_text = "`";
   let mut separator = "";
@@ -460,10 +465,10 @@ fn gen_code(code: &Code, _: &mut Context) -> PrintItems {
     }
   }
 
-  format!("{0}{1}{2}{1}{0}", backtick_text, separator, text).into()
+  format!("{0}{1}{2}{1}{0}", backtick_text, separator, text).into_print_items(context.arena)
 }
 
-fn gen_text(text: &Text, context: &mut Context) -> PrintItems {
+fn gen_text<'a>(text: &Text, context: &mut Context<'a>) -> PrintItems<'a> {
   gen_str(&text.text, context)
 }
 
@@ -481,7 +486,7 @@ fn has_japanese_text_boundary(previous: &Node, current: &Node) -> bool {
   }
 }
 
-fn gen_str(text: &str, context: &mut Context) -> PrintItems {
+fn gen_str<'a>(text: &str, context: &mut Context<'a>) -> PrintItems<'a> {
   let mut text_builder = TextBuilder::new(context);
 
   for c in text.chars() {
@@ -490,24 +495,24 @@ fn gen_str(text: &str, context: &mut Context) -> PrintItems {
 
   return text_builder.build();
 
-  struct TextBuilder<'a> {
-    items: PrintItems,
+  struct TextBuilder<'a, 'b> {
+    items: PrintItems<'a>,
     was_last_newline: bool,
     current_word: Option<String>,
-    context: &'a Context<'a>,
+    context: &'b Context<'a>,
   }
 
-  impl<'a> TextBuilder<'a> {
-    pub fn new(context: &'a Context) -> TextBuilder<'a> {
+  impl<'a, 'b> TextBuilder<'a, 'b> {
+    pub fn new(context: &'b Context<'a>) -> Self {
       TextBuilder {
-        items: PrintItems::new(),
+        items: PrintItems::new(context.arena),
         was_last_newline: false,
         current_word: None,
         context,
       }
     }
 
-    pub fn build(mut self) -> PrintItems {
+    pub fn build(mut self) -> PrintItems<'a> {
       self.flush_current_word();
       self.items
     }
@@ -582,7 +587,7 @@ fn gen_str(text: &str, context: &mut Context) -> PrintItems {
   }
 }
 
-fn gen_text_decoration(text: &TextDecoration, context: &mut Context) -> PrintItems {
+fn gen_text_decoration<'a>(text: &TextDecoration, context: &mut Context<'a>) -> PrintItems<'a> {
   /// GitHub doesn't make `_` and `__` as being a text decoration when the character
   /// after the underscore is alphanumeric. For example: `__word__something`. Due
   /// to this, we need to keep the asterisk when configured for underscores
@@ -596,7 +601,7 @@ fn gen_text_decoration(text: &TextDecoration, context: &mut Context) -> PrintIte
         .unwrap_or(false)
   }
 
-  let mut items = PrintItems::new();
+  let mut items = PrintItems::new(context.arena);
   let decoration_text = match &text.kind {
     TextDecorationKind::Emphasis => match context.configuration.emphasis_kind {
       EmphasisKind::Asterisks => sc!("*"),
@@ -628,45 +633,45 @@ fn gen_text_decoration(text: &TextDecoration, context: &mut Context) -> PrintIte
   items
 }
 
-fn gen_html(node: &Html, ctx: &mut Context) -> PrintItems {
-  gen_range(node.range.clone(), ctx)
+fn gen_html<'a>(node: &Html, context: &mut Context<'a>) -> PrintItems<'a> {
+  gen_range(node.range.clone(), context)
 }
 
-fn gen_display_math(node: &DisplayMath, ctx: &mut Context) -> PrintItems {
-  gen_range(node.range.clone(), ctx)
+fn gen_display_math<'a>(node: &DisplayMath, context: &mut Context<'a>) -> PrintItems<'a> {
+  gen_range(node.range.clone(), context)
 }
 
-fn gen_inline_math(node: &InlineMath, ctx: &mut Context) -> PrintItems {
-  gen_range(node.range.clone(), ctx)
+fn gen_inline_math<'a>(node: &InlineMath, context: &mut Context<'a>) -> PrintItems<'a> {
+  gen_range(node.range.clone(), context)
 }
 
-fn gen_range(range: Range, ctx: &mut Context) -> PrintItems {
-  let text = ctx.file_text[range].trim_end();
+fn gen_range<'a>(range: Range, context: &mut Context<'a>) -> PrintItems<'a> {
+  let text = context.file_text[range].trim_end();
   if text.is_empty() {
-    return PrintItems::new();
+    return PrintItems::new(context.arena);
   }
-  let mut items = PrintItems::new();
+  let mut items = PrintItems::new(context.arena);
   items.push_sc(sc!("")); // force first line indentation
-  items.extend(ir_helpers::gen_from_raw_string_trim_line_ends(text));
+  items.extend(ir_helpers::gen_from_raw_string_trim_line_ends(context.arena, text));
   items
 }
 
-fn gen_footnote_reference(footnote_reference: &FootnoteReference, _: &mut Context) -> PrintItems {
-  let mut items = PrintItems::new();
+fn gen_footnote_reference<'a>(footnote_reference: &FootnoteReference, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
   items.push_string(format!("[^{}]", footnote_reference.name.trim()));
   ir_helpers::with_no_new_lines(items)
 }
 
-fn gen_footnote_definition(footnote_definition: &FootnoteDefinition, context: &mut Context) -> PrintItems {
-  let mut items = PrintItems::new();
+fn gen_footnote_definition<'a>(footnote_definition: &FootnoteDefinition, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
   items.push_string(format!("[^{}]: ", footnote_definition.name.trim()));
   items.extend(with_indent_times(gen_nodes(&footnote_definition.children, context), 4));
   items
 }
 
-fn gen_inline_link(link: &InlineLink, context: &mut Context) -> PrintItems {
+fn gen_inline_link<'a>(link: &InlineLink, context: &mut Context<'a>) -> PrintItems<'a> {
   context.with_no_text_wrap(|context| {
-    let mut items = PrintItems::new();
+    let mut items = PrintItems::new(context.arena);
     let generated_children = gen_nodes(&link.children, context);
     items.push_sc(sc!("["));
 
@@ -691,9 +696,9 @@ fn gen_inline_link(link: &InlineLink, context: &mut Context) -> PrintItems {
   })
 }
 
-fn gen_reference_link(link: &ReferenceLink, context: &mut Context) -> PrintItems {
+fn gen_reference_link<'a>(link: &ReferenceLink, context: &mut Context<'a>) -> PrintItems<'a> {
   context.with_no_text_wrap(|context| {
-    let mut items = PrintItems::new();
+    let mut items = PrintItems::new(context.arena);
     items.push_sc(sc!("["));
     items.extend(gen_nodes(&link.children, context));
     items.push_sc(sc!("]"));
@@ -702,9 +707,9 @@ fn gen_reference_link(link: &ReferenceLink, context: &mut Context) -> PrintItems
   })
 }
 
-fn gen_shortcut_link(link: &ShortcutLink, context: &mut Context) -> PrintItems {
+fn gen_shortcut_link<'a>(link: &ShortcutLink, context: &mut Context<'a>) -> PrintItems<'a> {
   context.with_no_text_wrap(|context| {
-    let mut items = PrintItems::new();
+    let mut items = PrintItems::new(context.arena);
     items.push_sc(sc!("["));
     items.extend(gen_nodes(&link.children, context));
     items.push_sc(sc!("]"));
@@ -712,10 +717,10 @@ fn gen_shortcut_link(link: &ShortcutLink, context: &mut Context) -> PrintItems {
   })
 }
 
-fn gen_auto_link(link: &AutoLink, context: &mut Context) -> PrintItems {
+fn gen_auto_link<'a>(link: &AutoLink, context: &mut Context<'a>) -> PrintItems<'a> {
   // auto-links can't contain spaces, but do this anyway just in case
   context.with_no_text_wrap(|context| {
-    let mut items = PrintItems::new();
+    let mut items = PrintItems::new(context.arena);
     items.push_sc(sc!("<"));
     items.extend(gen_nodes(&link.children, context));
     items.push_sc(sc!(">"));
@@ -723,8 +728,8 @@ fn gen_auto_link(link: &AutoLink, context: &mut Context) -> PrintItems {
   })
 }
 
-fn gen_link_reference(link_ref: &LinkReference, _: &mut Context) -> PrintItems {
-  let mut items = PrintItems::new();
+fn gen_link_reference<'a>(link_ref: &LinkReference, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
   items.push_string(format!("[{}]: ", link_ref.name.trim()));
   items.push_string(link_ref.link.trim().to_string());
   if let Some(title) = &link_ref.title {
@@ -733,8 +738,8 @@ fn gen_link_reference(link_ref: &LinkReference, _: &mut Context) -> PrintItems {
   ir_helpers::new_line_group(items)
 }
 
-fn gen_inline_image(image: &InlineImage, _: &mut Context) -> PrintItems {
-  let mut items = PrintItems::new();
+fn gen_inline_image<'a>(image: &InlineImage, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
   items.push_string(format!("![{}]", image.text.trim()));
   items.push_sc(sc!("("));
   items.push_string(image.url.trim().to_string());
@@ -745,16 +750,16 @@ fn gen_inline_image(image: &InlineImage, _: &mut Context) -> PrintItems {
   ir_helpers::new_line_group(items)
 }
 
-fn gen_reference_image(image: &ReferenceImage, _: &mut Context) -> PrintItems {
-  let mut items = PrintItems::new();
+fn gen_reference_image<'a>(image: &ReferenceImage, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
   items.push_string(format!("![{}]", image.text.trim()));
   items.push_string(format!("[{}]", image.reference.trim()));
   ir_helpers::new_line_group(items)
 }
 
-fn gen_list(list: &List, is_alternate: bool, context: &mut Context) -> PrintItems {
+fn gen_list<'a>(list: &List, is_alternate: bool, context: &mut Context<'a>) -> PrintItems<'a> {
   context.mark_in_list(|context| {
-    let mut items = PrintItems::new();
+    let mut items = PrintItems::new(context.arena);
 
     // generate items
     for (index, child) in list.children.iter().enumerate() {
@@ -786,8 +791,10 @@ fn gen_list(list: &List, is_alternate: bool, context: &mut Context) -> PrintItem
       let after_child = LineAndColumn::new("afterChild");
       items.push_condition(if_true(
         "spaceIfHasChild",
-        Rc::new(move |context| Some(!condition_helpers::is_at_same_position(context, after_child)?)),
-        Signal::SpaceIfNotTrailing.into(),
+        context
+          .arena
+          .alloc_resolver(move |context| Some(!condition_helpers::is_at_same_position(context, after_child)?)),
+        Signal::SpaceIfNotTrailing.into_print_items(context.arena),
       ));
       items.extend(with_indent_times(generate(child, context), indent_increment));
       items.push_line_and_column(after_child);
@@ -798,8 +805,8 @@ fn gen_list(list: &List, is_alternate: bool, context: &mut Context) -> PrintItem
   })
 }
 
-fn gen_item(item: &Item, context: &mut Context) -> PrintItems {
-  let mut items = PrintItems::new();
+fn gen_item<'a>(item: &Item, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
 
   if let Some(marker) = &item.marker {
     items.extend(gen_task_list_marker(marker, context));
@@ -825,12 +832,12 @@ fn gen_item(item: &Item, context: &mut Context) -> PrintItems {
   items
 }
 
-fn gen_task_list_marker_children(
+fn gen_task_list_marker_children<'a>(
   children: &[Node],
   marker: Option<&TaskListMarker>,
-  context: &mut Context,
-) -> PrintItems {
-  let mut items = PrintItems::new();
+  context: &mut Context<'a>,
+) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
   // indent the children to beyond the task list marker
   let marker_indent = if marker.is_some() { 4 } else { 0 };
   context.raw_indent_level += marker_indent;
@@ -860,8 +867,8 @@ fn gen_task_list_marker_children(
   items
 }
 
-fn gen_task_list_marker(marker: &TaskListMarker, _: &mut Context) -> PrintItems {
-  let mut items = PrintItems::new();
+fn gen_task_list_marker<'a>(marker: &TaskListMarker, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
   if marker.is_checked {
     items.push_string("[x]".into());
   } else {
@@ -871,18 +878,18 @@ fn gen_task_list_marker(marker: &TaskListMarker, _: &mut Context) -> PrintItems 
   items
 }
 
-fn gen_horizontal_rule(_: &HorizontalRule, _: &mut Context) -> PrintItems {
-  "---".into()
+fn gen_horizontal_rule<'a>(_: &HorizontalRule, context: &mut Context<'a>) -> PrintItems<'a> {
+  "---".into_print_items(context.arena)
 }
 
-fn gen_hard_break(_: &mut Context) -> PrintItems {
-  let mut items = PrintItems::new();
+fn gen_hard_break<'a>(context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
   items.push_sc(sc!("\\"));
   items.push_signal(Signal::NewLine);
   items
 }
 
-fn gen_table(table: &Table, context: &mut Context) -> PrintItems {
+fn gen_table<'a>(table: &Table, context: &mut Context<'a>) -> PrintItems<'a> {
   if context.configuration.skip_table_formatting {
     return gen_range(table.range.clone(), context);
   }
@@ -905,21 +912,35 @@ fn gen_table(table: &Table, context: &mut Context) -> PrintItems {
     })
     .collect::<Vec<_>>();
   let column_widths = get_column_widths(&header, &rows, &table.column_alignment);
-  let mut items = PrintItems::new();
+  let mut items = PrintItems::new(context.arena);
 
-  items.extend(get_row_items(header, &column_widths, &table.column_alignment));
+  items.extend(get_row_items(
+    context.arena,
+    header,
+    &column_widths,
+    &table.column_alignment,
+  ));
   items.push_signal(Signal::NewLine);
-  items.extend(get_divider_row(&column_widths, &table.column_alignment));
+  items.extend(get_divider_row(context.arena, &column_widths, &table.column_alignment));
 
   for row in rows {
     items.push_signal(Signal::NewLine);
-    items.extend(get_row_items(row, &column_widths, &table.column_alignment));
+    items.extend(get_row_items(
+      context.arena,
+      row,
+      &column_widths,
+      &table.column_alignment,
+    ));
   }
 
   return items;
 
-  fn get_divider_row(column_widths: &[usize], column_alignments: &[ColumnAlignment]) -> PrintItems {
-    let mut items = PrintItems::new();
+  fn get_divider_row<'a>(
+    arena: &'a Arena,
+    column_widths: &[usize],
+    column_alignments: &[ColumnAlignment],
+  ) -> PrintItems<'a> {
+    let mut items = PrintItems::new(arena);
     for (i, column_width) in column_widths.iter().enumerate() {
       let column_alignment = column_alignments.get(i).copied().unwrap_or(ColumnAlignment::None);
       if i == 0 {
@@ -945,12 +966,13 @@ fn gen_table(table: &Table, context: &mut Context) -> PrintItems {
     ir_helpers::with_no_new_lines(items)
   }
 
-  fn get_row_items(
-    row_cells: Vec<(PrintItems, usize)>,
+  fn get_row_items<'a>(
+    arena: &'a Arena,
+    row_cells: Vec<(PrintItems<'a>, usize)>,
     column_widths: &[usize],
     column_alignments: &[ColumnAlignment],
-  ) -> PrintItems {
-    let mut items = PrintItems::new();
+  ) -> PrintItems<'a> {
+    let mut items = PrintItems::new(arena);
     for (i, (cell_items, cell_width)) in row_cells.into_iter().enumerate() {
       let column_alignment = column_alignments.get(i).copied().unwrap_or(ColumnAlignment::None);
       let column_max_width = *column_widths.get(i).unwrap();
@@ -1056,18 +1078,18 @@ fn gen_table(table: &Table, context: &mut Context) -> PrintItems {
     }
   }
 
-  fn get_cell_items_and_width(cell: &TableCell, context: &mut Context) -> (PrintItems, usize) {
+  fn get_cell_items_and_width<'a>(cell: &TableCell, context: &mut Context<'a>) -> (PrintItems<'a>, usize) {
     let items = gen_table_cell(cell, context);
     get_items_single_line_width(items)
   }
 }
 
-fn gen_table_cell(table_cell: &TableCell, context: &mut Context) -> PrintItems {
+fn gen_table_cell<'a>(table_cell: &TableCell, context: &mut Context<'a>) -> PrintItems<'a> {
   gen_nodes(&table_cell.children, context)
 }
 
-fn gen_metadata_block(node: &MetadataBlock, context: &mut Context) -> PrintItems {
-  let mut items = PrintItems::new();
+fn gen_metadata_block<'a>(node: &MetadataBlock, context: &mut Context<'a>) -> PrintItems<'a> {
+  let mut items = PrintItems::new(context.arena);
 
   let delimiter = match node.kind {
     MetadataBlockKind::YamlStyle => sc!("---"),
@@ -1084,10 +1106,16 @@ fn gen_metadata_block(node: &MetadataBlock, context: &mut Context) -> PrintItems
         .flatten()
         .map(Cow::from)
         .unwrap_or_else(|| Cow::from(&node.text));
-      items.extend(ir_helpers::gen_from_string_trim_line_ends(text.trim_end()));
+      items.extend(ir_helpers::gen_from_string_trim_line_ends(
+        context.arena,
+        context.arena.bump().alloc_str(text.trim_end()),
+      ));
     }
     MetadataBlockKind::PlusesStyle => {
-      items.extend(ir_helpers::gen_from_raw_string_trim_line_ends(node.text.trim_end()));
+      items.extend(ir_helpers::gen_from_raw_string_trim_line_ends(
+        context.arena,
+        context.arena.bump().alloc_str(node.text.trim_end()),
+      ));
     }
   }
   items.push_signal(Signal::NewLine);
@@ -1103,13 +1131,9 @@ fn get_items_single_line_width(items: PrintItems) -> (PrintItems, usize) {
 }
 
 fn clone_items(items: PrintItems) -> (PrintItems, PrintItems) {
-  // todo: something in the core library? This is weird
+  let arena = items.arena();
   let rc_path = items.into_rc_path();
-  let mut items1 = PrintItems::new();
-  let mut items2 = PrintItems::new();
-  items1.push_optional_path(rc_path);
-  items2.push_optional_path(rc_path);
-  (items1, items2)
+  (rc_path.into_print_items(arena), rc_path.into_print_items(arena))
 }
 
 fn measure_single_line_width(items: PrintItems) -> usize {
@@ -1123,6 +1147,7 @@ fn get_items_text(items: PrintItems) -> String {
       indent_width: 0,
       max_width: u32::MAX,
       use_tabs: false,
+      output_capacity: 0,
       new_line_text: "",
     },
   )
@@ -1135,43 +1160,44 @@ fn measure_longest_line_width(items: PrintItems, max_width: u32) -> usize {
       indent_width: 0,
       max_width,
       use_tabs: false,
+      output_capacity: 0,
       new_line_text: "\n",
     },
   );
   rendered.lines().map(UnicodeWidthStr::width).max().unwrap_or(0)
 }
 
-fn get_space_or_newline_based_on_config(context: &Context) -> PrintItems {
+fn get_space_or_newline_based_on_config<'a>(context: &Context<'a>) -> PrintItems<'a> {
   if context.is_text_wrap_disabled() {
-    return space();
+    return space(context.arena);
   }
   match context.configuration.text_wrap {
-    TextWrap::Always => Signal::SpaceOrNewLine.into(),
-    TextWrap::Never | TextWrap::Maintain => space(),
+    TextWrap::Always => Signal::SpaceOrNewLine.into_print_items(context.arena),
+    TextWrap::Never | TextWrap::Maintain => space(context.arena),
   }
 }
 
-fn space() -> PrintItems {
-  let mut items = PrintItems::new();
+fn space(arena: &Arena) -> PrintItems<'_> {
+  let mut items = PrintItems::new(arena);
   items.push_space();
   items
 }
 
-fn get_newline_wrapping_based_on_config(context: &Context) -> PrintItems {
+fn get_newline_wrapping_based_on_config<'a>(context: &Context<'a>) -> PrintItems<'a> {
   match context.configuration.text_wrap {
-    TextWrap::Always => Signal::SpaceOrNewLine.into(),
-    TextWrap::Never => space(),
+    TextWrap::Always => Signal::SpaceOrNewLine.into_print_items(context.arena),
+    TextWrap::Never => space(context.arena),
     TextWrap::Maintain => {
       if context.is_text_wrap_disabled() {
         if_true_or(
           "newLineOrSpaceIfNewlinesDisabled",
           condition_resolvers::is_forcing_no_newlines(),
-          space(),
-          Signal::NewLine.into(),
+          space(context.arena),
+          Signal::NewLine.into_print_items(context.arena),
         )
-        .into()
+        .into_print_items(context.arena)
       } else {
-        Signal::NewLine.into()
+        Signal::NewLine.into_print_items(context.arena)
       }
     }
   }

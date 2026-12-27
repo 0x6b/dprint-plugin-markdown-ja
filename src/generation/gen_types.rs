@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use dprint_core::formatting::Arena;
 use dprint_core::formatting::PrintItemPath;
 use dprint_core::formatting::PrintItems;
 use dprint_core::formatting::Signal;
@@ -21,6 +22,7 @@ pub enum MemoizedRcPathKind {
 }
 
 pub struct Context<'a> {
+  pub arena: &'a Arena,
   pub file_text: &'a str,
   pub configuration: &'a Configuration,
   /** The current indentation level of what's being printed out. */
@@ -34,16 +36,18 @@ pub struct Context<'a> {
   pub ignore_regex: Regex,
   pub ignore_start_regex: Regex,
   pub ignore_end_regex: Regex,
-  memoized_rc_paths: HashMap<MemoizedRcPathKind, Option<PrintItemPath>>,
+  memoized_rc_paths: HashMap<MemoizedRcPathKind, Option<PrintItemPath<'a>>>,
 }
 
 impl<'a> Context<'a> {
   pub fn new(
+    arena: &'a Arena,
     file_text: &'a str,
     configuration: &'a Configuration,
     format_code_block_text: impl for<'b> FnMut(&str, &'b str, u32) -> FormatResult + 'a,
   ) -> Context<'a> {
     Context {
+      arena,
       file_text,
       configuration,
       indent_level: 0,
@@ -59,11 +63,11 @@ impl<'a> Context<'a> {
     }
   }
 
-  pub fn get_memoized_rc_path(&mut self, kind: MemoizedRcPathKind) -> Option<PrintItemPath> {
+  pub fn get_memoized_rc_path(&mut self, kind: MemoizedRcPathKind) -> Option<PrintItemPath<'a>> {
     if let Some(path) = self.memoized_rc_paths.get(&kind) {
       *path
     } else {
-      let mut items = PrintItems::new();
+      let mut items = PrintItems::new(self.arena);
       match kind {
         MemoizedRcPathKind::StartIndent(times) => {
           for _ in 0..times {
@@ -88,7 +92,7 @@ impl<'a> Context<'a> {
     }
   }
 
-  pub fn mark_in_block_quotes<T>(&mut self, func: impl FnOnce(&mut Context, usize) -> T) -> T {
+  pub fn mark_in_block_quotes<T>(&mut self, func: impl FnOnce(&mut Self, usize) -> T) -> T {
     let original_is_in_list_count = self.is_in_list_count;
     self.is_in_list_count = 0;
     self.is_in_block_quote_count += 1;
@@ -98,7 +102,7 @@ impl<'a> Context<'a> {
     items
   }
 
-  pub fn mark_in_list<T>(&mut self, func: impl FnOnce(&mut Context) -> T) -> T {
+  pub fn mark_in_list<T>(&mut self, func: impl FnOnce(&mut Self) -> T) -> T {
     self.is_in_list_count += 1;
     let items = func(self);
     self.is_in_list_count -= 1;
@@ -113,7 +117,7 @@ impl<'a> Context<'a> {
     self.is_in_block_quote_count > 0
   }
 
-  pub fn with_no_text_wrap<T>(&mut self, func: impl FnOnce(&mut Context) -> T) -> T {
+  pub fn with_no_text_wrap<T>(&mut self, func: impl FnOnce(&mut Self) -> T) -> T {
     self.text_wrap_disabled_count += 1;
     let items = func(self);
     self.text_wrap_disabled_count -= 1;

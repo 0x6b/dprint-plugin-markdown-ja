@@ -1,5 +1,22 @@
+use dprint_core::configuration::NewLineKind;
 use dprint_plugin_markdown_ja::configuration::*;
 use dprint_plugin_markdown_ja::*;
+
+#[test]
+fn japanese_text_and_nested_markdown_use_the_resolved_newline() {
+  let input = "日本語ABC，テスト．\n\n```md\r\n#  日本語English\r\n```\r\n";
+  for (kind, newline) in [
+    (NewLineKind::Auto, "\r\n"),
+    (NewLineKind::LineFeed, "\n"),
+    (NewLineKind::CarriageReturnLineFeed, "\r\n"),
+  ] {
+    let config = ConfigurationBuilder::new().new_line_kind(kind).build();
+    let expected = "日本語 ABC、テスト。\n\n```md\n# 日本語 English\n```\n".replace('\n', newline);
+    let result = format_text(input, &config, |_, _, _| Ok(None)).unwrap();
+    assert_eq!(result.as_deref(), Some(expected.as_str()));
+    assert_eq!(format_text(&expected, &config, |_, _, _| Ok(None)).unwrap(), None);
+  }
+}
 
 #[test]
 fn test_issue22_with_carriage_return_line_feeds() {
