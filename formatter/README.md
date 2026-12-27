@@ -4,7 +4,7 @@ Japanese-aware Markdown formatting as a native CLI, a Streamable HTTP MCP servic
 
 ## Architecture and formatting contract
 
-The implementation is split into four workspace packages. `core` owns the safe, reusable `Formatter` API and configuration validation. `cli` handles file discovery, Markdown/JSON routing, arguments, and I/O. `mcp` owns only the remote Streamable HTTP transport and its runtime limits. `android` owns only JNI transport and the Android `cdylib`; it does not depend on the CLI's JSON, glob, or filesystem crates. All adapters depend on core, which statically links the parent **dprint-plugin-markdown-ja v0.7.0** package. The repository revision pins the implementations together; the migration baseline is [this commit](https://github.com/0x6b/dprint-plugin-markdown-ja/commit/786296fde0c665b1bf4a1409bee1c649f50989c4). The root `rust-toolchain.toml` pins Rust **1.92.0** and root `Cargo.lock` pins transitive dependencies. Use `--locked` in builds. No plugin WASM feature is enabled.
+The implementation is split into four workspace packages. `core` owns the safe, reusable `Formatter` API and configuration validation. `cli` handles file discovery, Markdown/JSON routing, arguments, and I/O. `mcp` owns only the remote Streamable HTTP transport and its runtime limits. `android` owns only JNI transport and the Android `cdylib`; it does not depend on the CLI's JSON, glob, or filesystem crates. All adapters depend on core, which statically links the parent **dprint-plugin-markdown-ja v0.7.1** package. The repository revision pins the implementations together; the migration baseline is [this commit](https://github.com/0x6b/dprint-plugin-markdown-ja/commit/786296fde0c665b1bf4a1409bee1c649f50989c4). The root `rust-toolchain.toml` pins Rust **1.92.0** and root `Cargo.lock` pins transitive dependencies. Use `--locked` in builds. No plugin WASM feature is enabled.
 
 Run the commands below from `formatter/`. Build outputs and the lockfile are shared with the parent workspace. Its default member remains the Wasm plugin. Use `--profile formatter-release` for native release builds: ordinary `--release` inherits the plugin's `panic=abort` and is deliberately rejected by the JNI adapter.
 
@@ -80,7 +80,7 @@ Build the standalone multi-stage image from the repository root. The base images
 ```sh
 docker buildx build --platform linux/arm64 --load \
   -f formatter/mcp/Dockerfile \
-  -t dprint-markdown-ja-formatter-mcp:0.7.0 .
+  -t dprint-markdown-ja-formatter-mcp:0.7.1 .
 ```
 
 The distroless runtime runs as non-root and writes no state, so use a read-only root filesystem. Its default Host allowlist is only for direct `localhost:3000` access. Kubernetes must replace the image arguments with its Service authorities:
@@ -88,7 +88,7 @@ The distroless runtime runs as non-root and writes no state, so use a read-only 
 ```yaml
 containers:
   - name: markdown
-    image: dprint-markdown-ja-formatter-mcp:0.7.0
+    image: dprint-markdown-ja-formatter-mcp:0.7.1
     args:
       - --listen
       - 0.0.0.0:3000

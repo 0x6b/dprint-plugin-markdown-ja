@@ -46,7 +46,7 @@ fn stdin_and_check_status() {
   assert!(run(&["--help"], b"").status.success());
   let result = run(&["--version"], b"");
   assert!(result.status.success());
-  assert_eq!(result.stdout, b"dprint-markdown-ja-formatter 0.7.0\n");
+  assert_eq!(result.stdout, b"dprint-markdown-ja-formatter 0.7.1\n");
   let result = run(
     &[
       "--line-width",
