@@ -3,8 +3,9 @@ mod files;
 use anyhow::{Context, Result, bail};
 use clap::Parser;
 use dprint_markdown_ja_formatter_core::Formatter;
-use dprint_plugin_json::configuration::{
-  Configuration as JsonConfiguration, ConfigurationBuilder as JsonConfigurationBuilder,
+use dprint_plugin_json::{
+  FormatMemory,
+  configuration::{Configuration as JsonConfiguration, ConfigurationBuilder as JsonConfigurationBuilder},
 };
 use std::{
   borrow::Cow,
@@ -54,6 +55,7 @@ struct Cli {
 struct Formatters {
   markdown: Formatter,
   json: JsonConfiguration,
+  json_memory: FormatMemory,
 }
 
 impl Formatters {
@@ -61,15 +63,14 @@ impl Formatters {
     Ok(Self {
       markdown: Formatter::new(cli.line_width, &cli.text_wrap, &cli.emphasis, &cli.strong)?,
       json: JsonConfigurationBuilder::new().build(),
+      json_memory: FormatMemory::new(),
     })
   }
 
   fn format<'a>(&self, path: &Path, input: &'a str) -> Result<Cow<'a, str>> {
     if is_json(path) {
-      Ok(match dprint_plugin_json::format_text(path, input, &self.json)? {
-        Some(output) => Cow::Owned(output),
-        None => Cow::Borrowed(input),
-      })
+      let output = dprint_plugin_json::format_text(path, input, &self.json, &self.json_memory)?;
+      Ok(output.map_or(Cow::Borrowed(input), Cow::Owned))
     } else {
       self.markdown.format(input)
     }
