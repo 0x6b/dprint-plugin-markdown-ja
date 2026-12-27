@@ -23,7 +23,7 @@ Testing this[^1] out[^2].
 
 [^2]: Testing.
 
-!! should format a multi-line footnote. Todo... doesn't seem to work (skip) !!
+!! should format a multi-line footnote !!
 Testing this[^1].
 
 [^1]: Footnote.
