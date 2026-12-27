@@ -1,6 +1,6 @@
 [package]
 name = "dprint-markdown-ja-formatter-core"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.92"
 license = "MIT"
@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 anyhow = "1.0"
-dprint-plugin-markdown-ja = { path = "../..", version = "=0.6.1" }
+dprint-plugin-markdown-ja = { path = "../..", version = "=0.7.0" }
 
 [dev-dependencies]
 tempfile = "3.23"

@@ -5,7 +5,7 @@ resolver = "2"
 
 [package]
 name = "dprint-plugin-markdown-ja"
-version = "0.6.1"
+version = "0.7.0"
 authors = ["David Sherret <dsherret@gmail.com>", "kaoru <k@warpnine.io>"]
 edition = "2021"
 homepage = "https://github.com/0x6b/dprint-plugin-markdown-ja"

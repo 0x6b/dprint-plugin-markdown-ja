@@ -94,7 +94,7 @@ fn fences_and_nested_containers_use_upstream_normalization() {
 }
 
 #[test]
-#[ignore = "requires DPRINT_BIN (0.57.4) and MARKDOWN_JA_WASM (pinned v0.6.1)"]
+#[ignore = "requires DPRINT_BIN (0.57.4) and MARKDOWN_JA_WASM built from this workspace"]
 fn stock_dprint_parity() {
   use std::{
     io::Write,

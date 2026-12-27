@@ -1,6 +1,6 @@
 # dprint-plugin-markdown-ja
 
-Opinionated and hacky Markdown formatter for [dprint](https://dprint.dev/) that follows Japanese-specific rules, based on the [dprint/dprint-plugin-markdown v0.17.8](https://github.com/dprint/dprint-plugin-markdown/releases/tag/0.17.8).
+Opinionated and hacky Markdown formatter for [dprint](https://dprint.dev/) that follows Japanese-specific rules. Version 0.7.0 is based on [dprint/dprint-plugin-markdown v0.22.1](https://github.com/dprint/dprint-plugin-markdown/releases/tag/0.22.1) and uses `dprint-core` 0.80.9.
 
 ## Features
 
